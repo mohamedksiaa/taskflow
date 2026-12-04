@@ -2,7 +2,6 @@
 # Le navigateur appelle /api/... sur le même domaine → pas de problème de CORS.
 server {
     listen 80;
-    listen [::]:80;
     server_name _;
 
     root /usr/share/nginx/html;
