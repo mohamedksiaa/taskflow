@@ -24,6 +24,6 @@ EXPOSE 3000
 
 # Docker vérifie lui-même que l'API répond
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
-  CMD wget -qO- http://localhost:3000/api/health/live || exit 1
+  CMD wget -qO- http://127.0.0.1:3000/api/health/live || exit 1
 
 CMD ["node", "src/server.js"]
