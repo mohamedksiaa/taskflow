@@ -1,0 +1,15 @@
+# À utiliser SEULEMENT si "kubectl -n taskflow get pvc" reste en Pending
+# (cluster sans StorageClass par défaut). On crée nous-mêmes un volume
+# sur le disque du nœud, que le PVC postgres-pvc pourra utiliser.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: taskflow-postgres-pv
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: ["ReadWriteOnce"]
+  persistentVolumeReclaimPolicy: Retain
+  hostPath:
+    path: /data/taskflow-postgres
+    type: DirectoryOrCreate

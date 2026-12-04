@@ -1,0 +1,128 @@
+# Intégration continue : à chaque push, GitHub construit les images,
+# teste l'appli avec docker compose, puis la DÉPLOIE sur un vrai cluster
+# Kubernetes (kind) et vérifie scaling, auto-réparation et rolling update.
+# → Les logs de chaque exécution restent visibles dans l'onglet "Actions" du dépôt.
+name: CI - Docker & Kubernetes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  docker-compose:
+    name: Test docker compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Démarrer la stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait
+
+      - name: Tester l'API (CRUD)
+        run: |
+          set -e
+          B=http://localhost:8080/api
+          curl -fsS $B/info; echo
+          curl -fsS $B/tasks/stats; echo
+          ID=$(curl -fsS -X POST $B/tasks -H 'Content-Type: application/json' \
+                -d '{"title":"Tâche CI","priority":"haute"}' | jq .id)
+          curl -fsS -X PUT $B/tasks/$ID -H 'Content-Type: application/json' -d '{"status":"terminee"}' | jq .
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE $B/tasks/$ID)" = "204"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST $B/tasks -H 'Content-Type: application/json' -d '{}')" = "400"
+          curl -fsS http://localhost:8080/ | grep -q TaskFlow
+          echo "✅ docker compose OK"
+
+      - name: Logs en cas d'échec
+        if: failure()
+        run: docker compose logs
+
+  kubernetes:
+    name: Déploiement Kubernetes (kind)
+    runs-on: ubuntu-latest
+    needs: docker-compose
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Créer un cluster Kubernetes (kind)
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: taskflow
+
+      - name: Construire les images et les charger dans le cluster
+        run: |
+          docker build -t medmohamed/taskflow-backend:v1 ./backend
+          docker build -t medmohamed/taskflow-backend:v2 --build-arg APP_VERSION=v2 ./backend
+          docker build -t medmohamed/taskflow-frontend:v1 ./frontend
+          for img in medmohamed/taskflow-backend:v1 medmohamed/taskflow-backend:v2 medmohamed/taskflow-frontend:v1; do
+            kind load docker-image "$img" --name taskflow
+          done
+
+      - name: kubectl apply
+        run: |
+          kubectl apply -f k8s/
+          kubectl -n taskflow rollout status deploy/postgres --timeout=180s
+          kubectl -n taskflow rollout status deploy/backend  --timeout=180s
+          kubectl -n taskflow rollout status deploy/frontend --timeout=120s
+          kubectl -n taskflow get all,pvc,configmap,secret,hpa -o wide
+
+      - name: Tester l'appli dans le cluster
+        run: |
+          set -e
+          kubectl -n taskflow port-forward svc/frontend 8080:80 > /dev/null 2>&1 &
+          sleep 5
+          B=http://localhost:8080/api
+          curl -fsS $B/tasks | jq 'length'
+          curl -fsS -X POST $B/tasks -H 'Content-Type: application/json' -d '{"title":"Créée dans Kubernetes"}' | jq .
+          echo "--- Répartition de charge : quel Pod répond ? ---"
+          for i in $(seq 1 10); do curl -fsS $B/info | jq -r .hostname; done | sort | uniq -c
+
+      - name: Scaling
+        run: |
+          kubectl -n taskflow scale deploy/backend --replicas=5
+          kubectl -n taskflow rollout status deploy/backend --timeout=120s
+          kubectl -n taskflow get pods -l app=backend -o wide
+
+      - name: Auto-réparation
+        run: |
+          POD=$(kubectl -n taskflow get pods -l app=backend -o jsonpath='{.items[0].metadata.name}')
+          echo "Suppression du Pod $POD"
+          kubectl -n taskflow delete pod "$POD" --wait=false
+          sleep 2
+          kubectl -n taskflow rollout status deploy/backend --timeout=120s
+          kubectl -n taskflow get pods -l app=backend
+
+      - name: Persistance des données (redémarrage de PostgreSQL)
+        run: |
+          set -e
+          kubectl -n taskflow delete pod -l app=postgres
+          kubectl -n taskflow rollout status deploy/postgres --timeout=180s
+          kubectl -n taskflow rollout restart deploy/backend
+          kubectl -n taskflow rollout status deploy/backend --timeout=180s
+          kubectl -n taskflow port-forward svc/frontend 8081:80 > /dev/null 2>&1 &
+          sleep 5
+          curl -fsS "http://localhost:8081/api/tasks?q=Kubernetes" | jq -e '[.[] | select(.title=="Créée dans Kubernetes")] | length == 1'
+          echo "✅ La tâche existe toujours après le redémarrage de la base (PVC)"
+
+      - name: Rolling update v1 → v2
+        run: |
+          set -e
+          kubectl -n taskflow set image deploy/backend backend=medmohamed/taskflow-backend:v2
+          kubectl -n taskflow rollout status deploy/backend --timeout=180s
+          kubectl -n taskflow rollout history deploy/backend
+          kubectl -n taskflow port-forward svc/frontend 8082:80 > /dev/null 2>&1 &
+          sleep 5
+          curl -fsS http://localhost:8082/api/info | jq -e '.version == "v2"'
+          echo "--- Rollback ---"
+          kubectl -n taskflow rollout undo deploy/backend
+          kubectl -n taskflow rollout status deploy/backend --timeout=180s
+
+      - name: État final du cluster
+        if: always()
+        run: |
+          kubectl get nodes -o wide
+          kubectl -n taskflow get all,pvc,hpa -o wide
+          kubectl -n taskflow get events --sort-by=.lastTimestamp | tail -30

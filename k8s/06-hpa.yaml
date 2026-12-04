@@ -1,0 +1,22 @@
+# HPA : scaling AUTOMATIQUE du backend selon la charge CPU.
+# Entre 2 et 6 Pods ; on ajoute des Pods quand le CPU moyen dépasse 50 % des "requests".
+# Prérequis : metrics-server installé dans le cluster (voir README).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend-hpa
+  namespace: taskflow
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: backend
+  minReplicas: 2
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50

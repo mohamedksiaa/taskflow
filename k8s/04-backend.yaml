@@ -1,0 +1,69 @@
+# ============ API REST (Node.js / Express) ============
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: taskflow
+  labels:
+    app: backend
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate        # mise à jour sans coupure : les Pods sont remplacés un par un
+    rollingUpdate:
+      maxUnavailable: 0        # jamais moins de 3 Pods prêts pendant la mise à jour
+      maxSurge: 1              # on crée 1 Pod en plus à la fois
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+        tier: api
+    spec:
+      containers:
+        - name: backend
+          image: medmohamed/taskflow-backend:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+          # Toute la ConfigMap devient des variables d'environnement
+          envFrom:
+            - configMapRef:
+                name: taskflow-config
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef: { name: taskflow-secret, key: DB_USER }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: taskflow-secret, key: DB_PASSWORD }
+          # readiness : le Pod ne reçoit du trafic que si la base répond
+          readinessProbe:
+            httpGet: { path: /api/health/ready, port: 3000 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          # liveness : si l'API ne répond plus, Kubernetes redémarre le conteneur
+          livenessProbe:
+            httpGet: { path: /api/health/live, port: 3000 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          # requests : nécessaires pour le HPA (il calcule le % de CPU utilisé)
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits:   { cpu: 300m, memory: 256Mi }
+---
+# Service interne : adresse fixe "backend" devant les 3 Pods, avec répartition de charge
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: taskflow
+spec:
+  type: ClusterIP
+  selector:
+    app: backend
+  ports:
+    - port: 3000
+      targetPort: 3000

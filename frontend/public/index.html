@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow · Gestionnaire de tâches</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">✓</span>
+      <div>
+        <h1>TaskFlow</h1>
+        <p>Gestionnaire de tâches · Docker &amp; Kubernetes</p>
+      </div>
+    </div>
+    <button id="btn-new" class="btn primary">+ Nouvelle tâche</button>
+  </header>
+
+  <main class="container">
+    <!-- Tableau de bord -->
+    <section class="stats" id="stats">
+      <div class="stat"><span class="stat-label">Total</span><span class="stat-value" id="st-total">–</span></div>
+      <div class="stat todo"><span class="stat-label">À faire</span><span class="stat-value" id="st-todo">–</span></div>
+      <div class="stat doing"><span class="stat-label">En cours</span><span class="stat-value" id="st-doing">–</span></div>
+      <div class="stat done"><span class="stat-label">Terminées</span><span class="stat-value" id="st-done">–</span></div>
+      <div class="stat late"><span class="stat-label">En retard</span><span class="stat-value" id="st-late">–</span></div>
+    </section>
+
+    <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+
+    <!-- Filtres -->
+    <section class="filters">
+      <input id="f-search" type="search" placeholder="Rechercher une tâche…" />
+      <select id="f-status">
+        <option value="">Tous les statuts</option>
+        <option value="a_faire">À faire</option>
+        <option value="en_cours">En cours</option>
+        <option value="terminee">Terminée</option>
+      </select>
+      <select id="f-priority">
+        <option value="">Toutes les priorités</option>
+        <option value="haute">Haute</option>
+        <option value="moyenne">Moyenne</option>
+        <option value="basse">Basse</option>
+      </select>
+    </section>
+
+    <!-- Liste -->
+    <section id="task-list" class="task-list"></section>
+    <p id="empty" class="empty hidden">Aucune tâche ne correspond. Crée-en une avec « + Nouvelle tâche ».</p>
+    <p id="error" class="error hidden"></p>
+  </main>
+
+  <!-- Bandeau infrastructure : quel Pod a répondu -->
+  <footer class="infra">
+    <div>
+      <strong>Servi par le Pod :</strong> <code id="info-host">…</code>
+      · version <code id="info-version">…</code>
+      · env <code id="info-env">…</code>
+    </div>
+    <button id="btn-lb" class="btn ghost small">Tester la répartition de charge</button>
+    <div id="lb-result" class="lb-result"></div>
+  </footer>
+
+  <!-- Fenêtre ajout / modification -->
+  <dialog id="modal">
+    <form id="task-form" method="dialog">
+      <h2 id="modal-title">Nouvelle tâche</h2>
+      <label>Titre *
+        <input name="title" required maxlength="120" />
+      </label>
+      <label>Description
+        <textarea name="description" rows="3"></textarea>
+      </label>
+      <div class="row">
+        <label>Priorité
+          <select name="priority">
+            <option value="basse">Basse</option>
+            <option value="moyenne" selected>Moyenne</option>
+            <option value="haute">Haute</option>
+          </select>
+        </label>
+        <label>Statut
+          <select name="status">
+            <option value="a_faire">À faire</option>
+            <option value="en_cours">En cours</option>
+            <option value="terminee">Terminée</option>
+          </select>
+        </label>
+        <label>Échéance
+          <input name="due_date" type="date" />
+        </label>
+      </div>
+      <p id="form-error" class="error hidden"></p>
+      <div class="actions">
+        <button type="button" class="btn ghost" id="btn-cancel">Annuler</button>
+        <button type="submit" class="btn primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirmation de suppression -->
+  <dialog id="confirm">
+    <p>Supprimer la tâche « <strong id="confirm-title"></strong> » ?</p>
+    <div class="actions">
+      <button type="button" class="btn ghost" id="confirm-no">Annuler</button>
+      <button type="button" class="btn danger" id="confirm-yes">Supprimer</button>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

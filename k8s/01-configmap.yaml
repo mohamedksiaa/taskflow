@@ -1,0 +1,12 @@
+# ConfigMap : la configuration NON secrète, séparée de l'image.
+# On peut changer ces valeurs sans reconstruire l'image Docker.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: taskflow-config
+  namespace: taskflow
+data:
+  DB_HOST: "postgres"          # nom du Service PostgreSQL (DNS interne du cluster)
+  DB_PORT: "5432"
+  DB_NAME: "taskflow"
+  APP_ENV: "kubernetes"

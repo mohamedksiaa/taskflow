@@ -1,0 +1,62 @@
+# Lancer toute l'application en local : docker compose up -d --build
+# Puis ouvrir http://localhost:8080
+services:
+
+  # ---- Base de données ----
+  db:
+    image: postgres:16-alpine
+    container_name: taskflow-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data   # les données survivent au redémarrage
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend-net]
+    restart: unless-stopped
+
+  # ---- API REST (Node.js / Express) ----
+  backend:
+    build:
+      context: ./backend
+      args:
+        APP_VERSION: ${APP_VERSION:-v1}
+    image: ${DOCKERHUB_USER:-medmohamed}/taskflow-backend:${APP_VERSION:-v1}
+    container_name: taskflow-backend
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_ENV: docker-compose
+    depends_on:
+      db:
+        condition: service_healthy     # l'API attend que la base soit prête
+    networks: [backend-net, frontend-net]
+    restart: unless-stopped
+
+  # ---- Frontend (Nginx) ----
+  frontend:
+    build: ./frontend
+    image: ${DOCKERHUB_USER:-medmohamed}/taskflow-frontend:${APP_VERSION:-v1}
+    container_name: taskflow-frontend
+    ports:
+      - "8080:80"                      # seul le frontend est exposé à l'extérieur
+    depends_on:
+      - backend
+    networks: [frontend-net]
+    restart: unless-stopped
+
+volumes:
+  db-data:
+
+# Deux réseaux : le frontend ne peut PAS parler directement à la base
+networks:
+  frontend-net:
+  backend-net:

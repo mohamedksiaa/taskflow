@@ -1,0 +1,21 @@
+# Ingress (optionnel) : accès par un nom de domaine au lieu d'un port 30080.
+# Prérequis : un Ingress Controller (ex. ingress-nginx) installé dans le cluster.
+# Puis ajouter "127.0.0.1 taskflow.local" dans le fichier hosts et ouvrir http://taskflow.local
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: taskflow-ingress
+  namespace: taskflow
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: taskflow.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80

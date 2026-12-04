@@ -1,0 +1,6 @@
+# Les scripts bash doivent garder des fins de ligne Unix (LF),
+# sinon ils plantent sur Killercoda / Linux après un push depuis Windows.
+*.sh   text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+*.ps1  text eol=crlf
